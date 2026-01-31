@@ -1,0 +1,214 @@
+-- N7GHTSWARE DUELS 🩸
+local plrs = game:GetService("Players")
+local rs = game:GetService("RunService")
+local uis = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local PathfindingService = game:GetService("PathfindingService")
+
+local lp = plrs.LocalPlayer
+local mouse = lp:GetMouse()
+
+local flags = {
+    autohit = false,
+    aimbot = false,
+    tween = false
+}
+
+local target = nil
+local currentTween = nil
+local walkThread = nil
+local tweenBtnRef = nil
+
+-- UI Setup
+local sg = Instance.new("ScreenGui", lp.PlayerGui)
+sg.Name = "N7GHTSWARE_DUELS"
+sg.ResetOnSpawn = false
+
+local main = Instance.new("Frame", sg)
+main.Size = UDim2.new(0, 180, 0, 260)
+main.Position = UDim2.new(0.5, -90, 0.5, -130)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+
+local stroke = Instance.new("UIStroke", main)
+stroke.Color = Color3.fromRGB(255, 0, 0)
+stroke.Thickness = 2
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 35)
+title.Text = "N7GHTSWARE DUELS 🩸"
+title.TextColor3 = Color3.fromRGB(255, 0, 0)
+title.BackgroundTransparency = 1
+title.TextSize = 14
+title.Font = Enum.Font.Code
+
+-- Anti Death Function
+local function applyAntiDeath(state)
+    local char = lp.Character
+    local humanoid = char and char:FindFirstChild("Humanoid")
+	if humanoid then
+		for _, s in pairs({
+			Enum.HumanoidStateType.FallingDown,
+			Enum.HumanoidStateType.Ragdoll,
+			Enum.HumanoidStateType.PlatformStanding,
+			Enum.HumanoidStateType.Seated
+		}) do
+			humanoid:SetStateEnabled(s, not state)
+		end
+		if state then
+			humanoid.Health = humanoid.MaxHealth
+			humanoid:GetPropertyChangedSignal("Health"):Connect(function()
+				if flags.tween and humanoid.Health <= 0 then
+					humanoid.Health = humanoid.MaxHealth
+				end
+			end)
+		end
+	end
+end
+
+-- Tween Functions
+local function getBasePosition()
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return nil end
+    for _, plot in ipairs(plots:GetChildren()) do
+        local sign = plot:FindFirstChild("PlotSign")
+        local base = plot:FindFirstChild("DeliveryHitbox")
+        if sign and sign:FindFirstChild("YourBase") and sign.YourBase.Enabled and base then
+            return base.Position
+        end
+    end
+    return nil
+end
+
+local function tweenWalkTo(position)
+    if currentTween then currentTween:Cancel() end
+    local char = lp.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local humanoid = char:FindFirstChild("Humanoid")
+    if not hrp or not humanoid then return end
+
+    local targetPos = Vector3.new(position.X, position.Y + 9, position.Z)
+    local distance = (targetPos - hrp.Position).Magnitude
+    local speed = math.max(humanoid.WalkSpeed, 24)
+    local duration = distance / speed
+    local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear)
+
+    currentTween = TweenService:Create(hrp, tweenInfo, {CFrame = CFrame.new(targetPos)})
+    currentTween:Play()
+    humanoid:ChangeState(Enum.HumanoidStateType.Running)
+    currentTween.Completed:Wait()
+end
+
+local function walkToBase()
+    applyAntiDeath(true)
+    while flags.tween do
+        local targetBase = getBasePosition()
+        if not targetBase then break end
+
+        local char = lp.Character
+        if not char then break end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then break end
+
+        if (hrp.Position - targetBase).Magnitude <= 5 then
+            break
+        end
+
+        local path = PathfindingService:CreatePath()
+        path:ComputeAsync(hrp.Position, targetBase)
+
+        if path.Status == Enum.PathStatus.Success then
+            for _, waypoint in ipairs(path:GetWaypoints()) do
+                if not flags.tween then break end
+                tweenWalkTo(waypoint.Position)
+            end
+        else
+            tweenWalkTo(targetBase)
+        end
+        task.wait(1)
+    end
+    
+    flags.tween = false
+    if tweenBtnRef then
+        tweenBtnRef.Text = "TWEEN BASE: OFF"
+        tweenBtnRef.TextColor3 = Color3.new(1, 1, 1)
+    end
+    if currentTween then currentTween:Cancel() end
+    applyAntiDeath(false)
+end
+
+-- Button Creator
+local function create_btn(txt, pos, flag, callback)
+    local b = Instance.new("TextButton", main)
+    b.Size = UDim2.new(0.85, 0, 0, 35)
+    b.Position = pos
+    b.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+    b.Text = txt .. ": OFF"
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.Code
+    b.TextSize = 14
+    
+    local s = Instance.new("UIStroke", b)
+    s.Color = Color3.fromRGB(255, 0, 0)
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    b.MouseButton1Click:Connect(function()
+        flags[flag] = not flags[flag]
+        b.Text = txt .. (flags[flag] and ": ON" or ": OFF")
+        b.TextColor3 = flags[flag] and Color3.fromRGB(255, 0, 0) or Color3.new(1, 1, 1)
+        if callback then callback(flags[flag]) end
+    end)
+    return b
+end
+
+create_btn("AUTO HIT", UDim2.new(0.075, 0, 0.2, 0), "autohit")
+create_btn("AIMBOT", UDim2.new(0.075, 0, 0.4, 0), "aimbot")
+tweenBtnRef = create_btn("TWEEN BASE", UDim2.new(0.075, 0, 0.6, 0), "tween", function(state)
+    if state then
+        walkThread = task.spawn(walkToBase)
+    else
+        if currentTween then currentTween:Cancel() end
+        if walkThread then task.cancel(walkThread) end
+        applyAntiDeath(false)
+    end
+end)
+
+-- Main Loop
+rs.RenderStepped:Connect(function()
+    if flags.autohit then
+        local char = lp.Character
+        if char then
+            local tool = char:FindFirstChild("Bat") or char:FindFirstChild("Bate") or lp.Backpack:FindFirstChild("Bat") or lp.Backpack:FindFirstChild("Bate")
+            if tool then
+                if tool.Parent == lp.Backpack then
+                    char.Humanoid:EquipTool(tool)
+                end
+                tool:Activate()
+            end
+        end
+    end
+
+    if flags.aimbot then
+        if not target or not target.Parent or not target:FindFirstChild("Humanoid") or target.Humanoid.Health <= 0 then
+            local dist = math.huge
+            for _, v in pairs(plrs:GetPlayers()) do
+                if v ~= lp and v.Character and v.Character:FindFirstChild("HumanoidRootPart") and v.Character.Humanoid.Health > 0 then
+                    local d = (lp.Character.HumanoidRootPart.Position - v.Character.HumanoidRootPart.Position).Magnitude
+                    if d < dist then
+                        dist = d
+                        target = v.Character
+                    end
+                end
+            end
+        end
+        
+        if target then
+            workspace.CurrentCamera.CFrame = CFrame.new(workspace.CurrentCamera.CFrame.Position, target.HumanoidRootPart.Position)
+        end
+    else
+        target = nil
+    end
+end)
